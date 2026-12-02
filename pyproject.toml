@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sap-aws-sync"
+version = "0.1.0"
+description = "Sync SAP S/4HANA data (OData V2) into AWS: paging, retries, delta loads, data-quality checks, idempotent writes to S3 and DynamoDB."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Maheen Joga" }]
+keywords = ["sap", "s4hana", "odata", "aws", "dynamodb", "s3", "integration", "data-pipeline"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["s4sync"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
