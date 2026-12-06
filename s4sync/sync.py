@@ -48,7 +48,10 @@ def sync(client: ODataClient, entity: Entity, store: Store, now: Optional[dateti
     since = overlap_start(before, overlap)
     query = {"$select": ",".join(entity.fields), "$orderby": f"{entity.key} asc"}
     if since is not None:
-        query["$filter"] = f"{entity.change_date} ge {date_literal(since)}"
+        # New records that were never changed have no change date, so the
+        # filter must also look at the creation date or they are never read.
+        lit = date_literal(since)
+        query["$filter"] = f"{entity.change_date} ge {lit} or {entity.created} ge {lit}"
     rep = Report(entity.name, rid, "delta" if since else "full", since.isoformat() if since else None,
                  watermark_before=before.isoformat() if before else None)
 

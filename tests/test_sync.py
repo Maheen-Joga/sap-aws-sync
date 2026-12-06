@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from s4sync.entities import BUSINESS_PARTNER as BP, overlap_start
-from s4sync.odata import ODataError
+from s4sync.odata import ODataError, format_date
 from s4sync.quality import check
 from s4sync.store import LocalStore
 from s4sync.sync import sync
@@ -21,16 +21,20 @@ def test_full_then_idempotent_rerun(tmp_path):
     assert r2.fetched < 120          # the filter narrowed the read
 
 
-def test_delta_picks_up_changes(tmp_path):
+def test_delta_picks_up_changes_and_new_records(tmp_path):
     svc, store = service(n=80), LocalStore(tmp_path)
     sync(client(svc), BP, store, now=NOW)
     later = NOW + timedelta(days=2)
     svc.change("1000003", later, BusinessPartnerFullName="Renamed GmbH", BusinessPartnerCategory="2")
+    new = dict(svc.records["1000004"], BusinessPartner="1999999", BusinessPartnerFullName="Neu AG",
+               BusinessPartnerCategory="2", CreationDate=format_date(later.replace(hour=0, minute=0, second=0, microsecond=0)),
+               LastChangeDate=None, LastChangeTime="PT00H00M00S")
+    svc.add(new)
     r = sync(client(svc), BP, store, now=later + timedelta(hours=1))
     recs = store.records("business_partner")
-    assert r.written == 1 and recs["1000003"]["name"] == "Renamed GmbH"
+    assert r.written == 2 and recs["1000003"]["name"] == "Renamed GmbH" and recs["1999999"]["name"] == "Neu AG"
     assert r.watermark_after == later.isoformat()
-    assert "$filter=LastChangeDate%20ge" in svc.requests[-1]
+    assert "LastChangeDate%20ge" in svc.requests[-1] and "CreationDate%20ge" in svc.requests[-1]
 
 
 def test_older_version_never_overwrites_newer(tmp_path):
@@ -132,3 +136,13 @@ def test_failure_on_a_later_page_keeps_the_watermark(tmp_path):
     assert store.get_checkpoint("business_partner") is None
     assert len(store.records("business_partner")) == 20  # page 1 kept; a re-run skips it by version
 
+
+def test_never_changed_new_record_is_found_by_delta(tmp_path):
+    svc, store = service(n=30), LocalStore(tmp_path)
+    sync(client(svc), BP, store, now=NOW)
+    day = (NOW + timedelta(days=3)).replace(hour=0, minute=0, second=0, microsecond=0)
+    svc.add({"BusinessPartner": "1888888", "BusinessPartnerCategory": "1", "BusinessPartnerFullName": "Neu Person",
+             "BusinessPartnerGrouping": "BP01", "BusinessPartnerIsBlocked": False,
+             "CreationDate": format_date(day), "LastChangeDate": None, "LastChangeTime": "PT00H00M00S"})
+    r = sync(client(svc), BP, store, now=day + timedelta(hours=9))
+    assert r.written == 1 and "1888888" in store.records("business_partner")

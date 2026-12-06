@@ -5,7 +5,7 @@ It serves business partners in the same JSON shape as the SAP sandbox
 thing in the ways that matter to a sync:
 
 * server-side paging with ``$skiptoken`` next links (absolute or relative);
-* ``$filter=LastChangeDate ge datetime'...'`` and ``$select``;
+* ``$filter`` with ``ge datetime'...'`` conditions joined by ``or``, and ``$select``;
 * injected failures: 429 with Retry-After, 503, network errors, a bad body;
 * changes over time: ``change(...)`` edits records and moves their change stamp,
   so delta syncs have something to find.
@@ -57,7 +57,7 @@ def make_partners(n: int, start: datetime, seed: int = 7) -> list[dict]:
     return out
 
 
-_FILTER = re.compile(r"^(\w+) ge datetime'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)'$")
+_COND = re.compile(r"^(\w+) ge datetime'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)'$")
 
 
 class SimulatedService:
@@ -107,11 +107,13 @@ class SimulatedService:
             return Response(404, b'{"error":{"code":"404","message":{"value":"Resource not found"}}}')
         rows = sorted(self.records.values(), key=lambda r: r["BusinessPartner"])
         if "$filter" in q:
-            m = _FILTER.match(q["$filter"])
-            if not m:
-                return Response(400, b'{"error":{"code":"400","message":{"value":"Invalid filter"}}}')
-            field, since = m.group(1), datetime.fromisoformat(m.group(2)).replace(tzinfo=timezone.utc)
-            rows = [r for r in rows if r.get(field) and _parse(r[field]) >= since]
+            conds = []
+            for part in q["$filter"].split(" or "):
+                m = _COND.match(part.strip())
+                if not m:
+                    return Response(400, b'{"error":{"code":"400","message":{"value":"Invalid filter"}}}')
+                conds.append((m.group(1), datetime.fromisoformat(m.group(2)).replace(tzinfo=timezone.utc)))
+            rows = [r for r in rows if any(r.get(f) and _parse(r[f]) >= t for f, t in conds)]
         skip = int(q.get("$skiptoken", "0"))
         page = rows[skip:skip + self.page_size]
         if "$select" in q:
