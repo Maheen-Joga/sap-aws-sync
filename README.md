@@ -7,7 +7,7 @@ paging, retries, delta loads, data-quality checks and idempotent writes to S3 an
 
 - [x] OData V2 client: server-side paging, retries with backoff, SAP error bodies
 - [x] Delta sync with watermark, data-quality checks, versioned writes
-- [ ] AWS store: S3 raw archive and DynamoDB conditional writes
+- [x] AWS store: S3 raw archive and DynamoDB conditional writes
 - [ ] Command line and offline demo
 - [ ] Lambda, Terraform and deployment from GitHub Actions
 - [ ] Sales orders as a second entity
