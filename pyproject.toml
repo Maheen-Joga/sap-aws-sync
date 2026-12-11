@@ -17,6 +17,9 @@ dependencies = []
 aws = ["boto3>=1.34"]
 dev = ["pytest>=8", "boto3>=1.34", "moto[s3,dynamodb]>=5"]
 
+[project.scripts]
+s4sync = "s4sync.cli:main"
+
 [tool.setuptools]
 packages = ["s4sync"]
 
