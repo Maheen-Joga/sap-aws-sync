@@ -21,7 +21,7 @@ which every S/4HANA system has and the SAP Business Accelerator Hub sandbox serv
 
 ```bash
 pip install -e ".[dev]"
-pytest                    # 38 tests, no network, AWS mocked with moto
+pytest                    # 43 tests, no network, AWS mocked with moto
 s4sync demo               # full load, changes, delta load, rate limit, outage
 ```
 
@@ -82,6 +82,7 @@ The reasoning behind each point is in [docs/DECISIONS.md](docs/DECISIONS.md).
 | `s4sync/sync.py` | one run: delta window, pages, checks, writes, watermark |
 | `s4sync/store.py` | store interface and a local JSON store |
 | `s4sync/aws.py` | the same interface on S3 + DynamoDB |
+| `s4sync/handler.py` | the AWS Lambda entry point |
 | `s4sync/simulate.py` | a simulated SAP service (paging, filters, failures, changes) for tests and the demo |
 
 ## Status
