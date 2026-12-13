@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import gzip
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,16 +49,27 @@ class ODataError(Exception):
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 
 
+def _unpack(body: bytes, headers: dict) -> bytes:
+    """Undo gzip. The SAP API gateway compresses responses even when the
+    request does not ask for it, and urllib does not decompress on its own."""
+    enc = {k.lower(): v for k, v in headers.items()}.get("content-encoding", "")
+    if "gzip" in enc.lower() or body[:2] == b"\x1f\x8b":
+        return gzip.decompress(body)
+    return body
+
+
 def urllib_transport(timeout: float = 30.0) -> Transport:
     """The real network transport, standard library only."""
 
     def send(url: str, headers: dict) -> Response:
-        req = urllib.request.Request(url, headers=headers)
+        req = urllib.request.Request(url, headers={**headers, "Accept-Encoding": "gzip"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return Response(r.status, r.read(), dict(r.headers))
+                h = dict(r.headers)
+                return Response(r.status, _unpack(r.read(), h), h)
         except urllib.error.HTTPError as e:
-            return Response(e.code, e.read() or b"", dict(e.headers or {}))
+            h = dict(e.headers or {})
+            return Response(e.code, _unpack(e.read() or b"", h), h)
 
     return send
 

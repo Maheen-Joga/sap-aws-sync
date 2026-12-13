@@ -122,3 +122,14 @@ def test_parse_date_time_and_literals():
     assert date_literal(datetime(2026, 3, 1, 9, 5, tzinfo=timezone.utc)) == "datetime'2026-03-01T09:05:00'"
     dt = datetime(2026, 5, 4, 3, 2, 1, tzinfo=timezone.utc)
     assert parse_date(format_date(dt)) == dt
+
+
+def test_gzip_responses_are_unpacked():
+    # Regression: the live SAP sandbox answered with a gzip body, which failed
+    # as "response is not JSON" on the first real run.
+    import gzip
+    from s4sync.odata import _unpack
+    raw = b'{"d": {"results": []}}'
+    assert _unpack(gzip.compress(raw), {"Content-Encoding": "gzip"}) == raw
+    assert _unpack(gzip.compress(raw), {}) == raw          # compressed but not labelled
+    assert _unpack(raw, {"content-encoding": "identity"}) == raw
