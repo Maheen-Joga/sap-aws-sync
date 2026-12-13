@@ -83,13 +83,32 @@ The reasoning behind each point is in [docs/DECISIONS.md](docs/DECISIONS.md).
 | `s4sync/store.py` | store interface and a local JSON store |
 | `s4sync/aws.py` | the same interface on S3 + DynamoDB |
 | `s4sync/handler.py` | the AWS Lambda entry point |
+| `infra/` | Terraform: bucket, table, function, schedule, alarm |
 | `s4sync/simulate.py` | a simulated SAP service (paging, filters, failures, changes) for tests and the demo |
 
-## Status
+## Running on AWS
 
-The sync, the local store and the AWS store are done and tested. Next: the Lambda function,
-infrastructure as code (Terraform) and a deployment from GitHub Actions without stored AWS keys,
-then sales orders as a second entity.
+Every push to `main` runs the tests and then deploys with Terraform
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)):
+
+| Piece | What it is |
+|---|---|
+| `s4sync-sync` | Lambda function (Python 3.12) running one sync, every 6 hours via EventBridge Scheduler |
+| `s4sync-data-<account>` | S3 bucket for raw pages and rejects; encrypted, public access blocked, raw pages expire after 90 days |
+| `s4sync-records` | DynamoDB table for current records and checkpoints (on-demand) |
+| `/s4sync/sap_api_key` | the SAP API key, an encrypted SSM parameter only the function can read |
+| `s4sync-sync-errors` | CloudWatch alarm when a run fails |
+
+GitHub gets short-lived AWS credentials through OIDC: no AWS keys are stored anywhere. The deploy
+role only trusts this repository's `main` branch and may only manage resources named `s4sync-*`.
+[`deploy/bootstrap.sh`](deploy/bootstrap.sh) creates it once, in AWS CloudShell.
+
+It runs on the AWS free plan; at four runs a day it stays far inside the free usage of Lambda,
+S3, DynamoDB and CloudWatch.
+
+## Next
+
+Sales orders (`API_SALES_ORDER_SRV`) as a second entity, and a small status page.
 
 ## License
 

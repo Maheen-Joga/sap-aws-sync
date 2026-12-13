@@ -1,0 +1,62 @@
+name: deploy
+
+# Push to main: run the tests, then deploy to AWS with Terraform and run one sync.
+# AWS access comes from GitHub's OIDC token and the role made by deploy/bootstrap.sh;
+# no AWS keys are stored in this repository.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  deploy:
+    needs: test
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # for the OIDC token
+      contents: read
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - name: terraform init
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          terraform init -input=false -backend-config="bucket=s4sync-tfstate-${ACCOUNT}" -backend-config="region=${AWS_REGION}"
+      - run: terraform validate
+      - run: terraform plan -input=false -var="region=${AWS_REGION}" -out=tfplan
+      - run: terraform apply -input=false tfplan
+      - name: run one sync and show the report
+        run: |
+          FN=$(terraform output -raw function_name)
+          aws lambda invoke --function-name "$FN" --cli-read-timeout 900 --payload '{}' \
+            --cli-binary-format raw-in-base64-out /tmp/report.json > /tmp/invoke.json
+          cat /tmp/report.json; echo
+          if grep -q FunctionError /tmp/invoke.json; then echo "::error::the sync run failed"; exit 1; fi
