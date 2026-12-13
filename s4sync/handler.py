@@ -8,7 +8,9 @@ Configuration comes from environment variables set by Terraform:
     S4SYNC_ENTITY      entity to sync (default business_partner)
     S4SYNC_ROOT        OData root (default: the SAP sandbox)
 
-The API key is read from SSM on each cold start and kept only in memory. A
+The API key is read from SSM at the start of every run and never stored. Runs
+are hours apart, so one extra SSM call costs nothing, and a replaced key takes
+effect on the very next run instead of after the container is recycled. A
 failed run raises, so Lambda counts it as an error and the CloudWatch alarm
 fires; the watermark has not moved, so the next scheduled run retries.
 """
@@ -27,16 +29,11 @@ from .sync import sync
 log = logging.getLogger("s4sync")
 log.setLevel(logging.INFO)
 
-_key_cache: dict[str, str] = {}
-
-
 def api_key(param: str, ssm=None) -> str:
-    if param not in _key_cache:
-        if ssm is None:
-            import boto3
-            ssm = boto3.client("ssm")
-        _key_cache[param] = ssm.get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"]
-    return _key_cache[param]
+    if ssm is None:
+        import boto3
+        ssm = boto3.client("ssm")
+    return ssm.get_parameter(Name=param, WithDecryption=True)["Parameter"]["Value"].strip()
 
 
 def make_client(url: str, key: Optional[str]) -> ODataClient:

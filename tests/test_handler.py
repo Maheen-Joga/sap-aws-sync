@@ -15,7 +15,6 @@ def env(monkeypatch):
                  "AWS_REGION": REGION, "S4SYNC_BUCKET": "s4sync-data-test", "S4SYNC_TABLE": "s4sync-records",
                  "S4SYNC_KEY_PARAM": "/s4sync/sap_api_key"}.items():
         monkeypatch.setenv(k, v)
-    h._key_cache.clear()
     with mock_aws():
         s = boto3.session.Session(region_name=REGION)
         s.client("s3").create_bucket(Bucket="s4sync-data-test", CreateBucketConfiguration={"LocationConstraint": REGION})
@@ -54,18 +53,20 @@ def test_full_flag_in_event(env):
     assert h.lambda_handler({"full": True}, None)["mode"] == "full"
 
 
-def test_key_is_read_once_per_container(env, monkeypatch):
-    calls = []
-    real = h.api_key
+def test_replaced_key_is_used_on_the_next_run(env):
+    # Regression: the key used to be cached per container, so a key replaced in
+    # SSM was ignored until Lambda recycled the container.
+    class SSM:
+        value = "old-key"
 
-    class CountingSSM:
         def get_parameter(self, **kw):
-            calls.append(kw)
-            return {"Parameter": {"Value": "k"}}
+            assert kw["WithDecryption"] is True
+            return {"Parameter": {"Value": self.value}}
 
-    h._key_cache.clear()
-    assert real("/p", ssm=CountingSSM()) == "k" and real("/p", ssm=CountingSSM()) == "k"
-    assert len(calls) == 1 and calls[0]["WithDecryption"] is True
+    ssm = SSM()
+    assert h.api_key("/p", ssm=ssm) == "old-key"
+    ssm.value = "new-key\n"
+    assert h.api_key("/p", ssm=ssm) == "new-key"
 
 
 def test_failure_raises_so_lambda_counts_an_error(env):
