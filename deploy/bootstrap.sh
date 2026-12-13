@@ -14,6 +14,10 @@
 set -euo pipefail
 
 REPO="Maheen-Joga/sap-aws-sync"
+# GitHub now puts the owner and repository IDs into the OIDC subject
+# ("repo:owner@<id>/name@<id>:ref:..."). Pinning the IDs also means a deleted
+# and re-created repository with the same name cannot assume the role.
+REPO_WITH_IDS="Maheen-Joga@188437210/sap-aws-sync@1477886458"
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 REGION=${AWS_REGION:-$(aws configure get region)}
 STATE_BUCKET="s4sync-tfstate-${ACCOUNT}"
@@ -38,7 +42,7 @@ cat > /tmp/trust.json <<EOF
   "Action": "sts:AssumeRoleWithWebIdentity",
   "Condition": {
     "StringEquals": {"token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-                     "token.actions.githubusercontent.com:sub": "repo:${REPO}:ref:refs/heads/main"}}}]}
+                     "token.actions.githubusercontent.com:sub": "repo:${REPO_WITH_IDS}:ref:refs/heads/main"}}}]}
 EOF
 
 cat > /tmp/deploy-policy.json <<EOF
