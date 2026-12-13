@@ -43,6 +43,17 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+      # If AWS refuses the role, show which identity GitHub presented, so the trust
+      # policy can be compared with it. Prints claims only, never the token.
+      - name: show OIDC claims after a refused login
+        if: failure()
+        run: |
+          curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c '
+          import base64, json, sys
+          part = json.load(sys.stdin)["value"].split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+          print(json.dumps({k: claims.get(k) for k in ("sub", "aud", "iss", "repository", "ref", "job_workflow_ref")}, indent=2))'
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.10.5"
