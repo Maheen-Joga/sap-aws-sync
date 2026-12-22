@@ -5,6 +5,11 @@ SAP sandbox serves them read-only. ``A_BusinessPartner`` stamps changes with a
 date (``LastChangeDate``, Edm.DateTime) and a separate time
 (``LastChangeTime``, Edm.Time); a partner never changed after creation has no
 change date, so ``CreationDate`` is the fallback.
+
+Sales orders (``API_SALES_ORDER_SRV``, ``A_SalesOrder``) are the second. They
+carry both a date (``LastChangeDate``) and an exact ``LastChangeDateTime``
+(Edm.DateTimeOffset). The filter stays on the date, the same form for every
+entity; the exact timestamp only orders versions.
 """
 from __future__ import annotations
 
@@ -25,9 +30,12 @@ class Entity:
     change_time: Optional[str]  # Edm.Time field, if the date has no time part
     created: str
     fields: tuple[str, ...]
+    change_stamp: Optional[str] = None  # Edm.DateTimeOffset with the exact change time, if the entity has one
 
     def stamp(self, rec: dict) -> Optional[datetime]:
         """When this record last changed (UTC), or None if the record carries no date at all."""
+        if self.change_stamp and rec.get(self.change_stamp):
+            return parse_date(rec[self.change_stamp]).astimezone(timezone.utc)
         d = parse_date(rec.get(self.change_date)) or parse_date(rec.get(self.created))
         if d is None:
             return None
@@ -50,7 +58,20 @@ BUSINESS_PARTNER = Entity(
             "BusinessPartnerIsBlocked", "CreationDate", "LastChangeDate", "LastChangeTime"),
 )
 
-ENTITIES = {e.name: e for e in (BUSINESS_PARTNER,)}
+SALES_ORDER = Entity(
+    name="sales_order",
+    service="API_SALES_ORDER_SRV",
+    entity_set="A_SalesOrder",
+    key="SalesOrder",
+    change_date="LastChangeDate",
+    change_time=None,
+    created="CreationDate",
+    change_stamp="LastChangeDateTime",
+    fields=("SalesOrder", "SalesOrderType", "SalesOrganization", "SoldToParty", "TotalNetAmount",
+            "TransactionCurrency", "OverallSDProcessStatus", "CreationDate", "LastChangeDate", "LastChangeDateTime"),
+)
+
+ENTITIES = {e.name: e for e in (BUSINESS_PARTNER, SALES_ORDER)}
 
 SANDBOX_ROOT = "https://sandbox.api.sap.com/s4hanacloud/sap/opu/odata/sap"
 

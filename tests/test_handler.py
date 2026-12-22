@@ -35,7 +35,7 @@ def env(monkeypatch):
 
 def test_handler_runs_a_sync_with_the_key_from_ssm(env):
     svc, seen, s = env
-    r = h.lambda_handler({}, None)
+    r = h.lambda_handler({}, None)["runs"][0]
     assert r["written"] == 40 and r["mode"] == "full"
     assert seen["key"] == "secret-key" and seen["url"].endswith("/API_BUSINESS_PARTNER")
     items = s.client("dynamodb").scan(TableName="s4sync-records")["Count"]
@@ -44,13 +44,13 @@ def test_handler_runs_a_sync_with_the_key_from_ssm(env):
 
 def test_second_run_is_a_delta(env):
     h.lambda_handler({}, None)
-    r = h.lambda_handler({}, None)
+    r = h.lambda_handler({}, None)["runs"][0]
     assert r["mode"] == "delta" and r["written"] == 0
 
 
 def test_full_flag_in_event(env):
     h.lambda_handler({}, None)
-    assert h.lambda_handler({"full": True}, None)["mode"] == "full"
+    assert h.lambda_handler({"full": True}, None)["runs"][0]["mode"] == "full"
 
 
 def test_replaced_key_is_used_on_the_next_run(env):

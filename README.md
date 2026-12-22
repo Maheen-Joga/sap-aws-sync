@@ -14,14 +14,18 @@ flowchart LR
     SYNC -->|after success only| CP["checkpoint<br/>(watermark)"]
 ```
 
-The first entity is **business partners** (`API_BUSINESS_PARTNER`, entity set `A_BusinessPartner`),
-which every S/4HANA system has and the SAP Business Accelerator Hub sandbox serves read-only.
+Two entities so far, both served read-only by the SAP Business Accelerator Hub sandbox:
+
+| Entity | Service | Entity set | Change stamp |
+|---|---|---|---|
+| `business_partner` | `API_BUSINESS_PARTNER` | `A_BusinessPartner` | `LastChangeDate` + `LastChangeTime`, else `CreationDate` |
+| `sales_order` | `API_SALES_ORDER_SRV` | `A_SalesOrder` | `LastChangeDateTime` (exact), else `CreationDate` |
 
 ## Try it
 
 ```bash
 pip install -e ".[dev]"
-pytest                    # 43 tests, no network, AWS mocked with moto
+pytest                    # 54 tests, no network, AWS mocked with moto
 s4sync demo               # full load, changes, delta load, rate limit, outage
 ```
 
@@ -54,6 +58,7 @@ Against the SAP sandbox (needs a free API key from api.sap.com):
 ```bash
 export SAP_API_KEY=...        # read from the environment, never a command-line argument
 s4sync sync --store ./data
+s4sync sync --store ./data --entity sales_order
 s4sync status --store ./data
 ```
 
@@ -65,6 +70,8 @@ s4sync status --store ./data
 | Rate limits and flaky networks | 429/5xx/network errors retried with exponential backoff and `Retry-After`; other 4xx fail at once |
 | Delta loads on a date-only field | read from the watermark's day minus one day; already-stored versions skipped |
 | New records with no change date | filter is `LastChangeDate ge X or CreationDate ge X` |
+| Two changes on the same day | an exact `LastChangeDateTime`, where the entity has one, decides which version is newer |
+| One entity's API fails | the other entities still sync; the run fails at the end so the alarm fires |
 | Re-runs, overlaps, two runs at once | DynamoDB conditional write: only a newer change stamp wins |
 | Failure half-way | watermark moves only after the whole run succeeded |
 | Bad source data | rejected with reasons, counted in the run report, never silently dropped |
@@ -103,12 +110,15 @@ GitHub gets short-lived AWS credentials through OIDC: no AWS keys are stored any
 role only trusts this repository's `main` branch and may only manage resources named `s4sync-*`.
 [`deploy/bootstrap.sh`](deploy/bootstrap.sh) creates it once, in AWS CloudShell.
 
+The scheduled run syncs business partners. To add sales orders, set the Terraform variable
+`entities = "business_partner,sales_order"`; each entity keeps its own checkpoint.
+
 It runs on the AWS free plan; at four runs a day it stays far inside the free usage of Lambda,
 S3, DynamoDB and CloudWatch.
 
 ## Next
 
-Sales orders (`API_SALES_ORDER_SRV`) as a second entity, and a small status page.
+A small status page with the latest run of each entity, and a data-quality report per run.
 
 ## License
 

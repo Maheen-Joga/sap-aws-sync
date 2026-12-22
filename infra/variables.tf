@@ -14,3 +14,9 @@ variable "raw_retention_days" {
   type        = number
   default     = 90
 }
+
+variable "entities" {
+  description = "Entities the scheduled run syncs, comma-separated (business_partner, sales_order)"
+  type        = string
+  default     = "business_partner"
+}

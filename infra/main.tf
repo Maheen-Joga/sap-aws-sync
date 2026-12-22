@@ -136,7 +136,7 @@ resource "aws_lambda_function" "sync" {
       S4SYNC_BUCKET    = aws_s3_bucket.data.id
       S4SYNC_TABLE     = aws_dynamodb_table.records.name
       S4SYNC_KEY_PARAM = local.key_param
-      S4SYNC_ENTITY    = "business_partner"
+      S4SYNC_ENTITY    = var.entities
     }
   }
   depends_on = [aws_cloudwatch_log_group.fn, aws_iam_role_policy.fn]

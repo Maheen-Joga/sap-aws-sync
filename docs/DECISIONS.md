@@ -63,3 +63,18 @@ the way Athena expects.
 
 `SAP_API_KEY` is read from the environment, so it never appears in shell history, and the AWS
 deployment will read it from SSM Parameter Store, encrypted.
+
+## 11. One delta filter form for every entity
+
+Sales orders carry an exact `LastChangeDateTime` (Edm.DateTimeOffset) next to the date-only
+`LastChangeDate`. The filter still uses the date with one day of overlap, the same form as business
+partners, so the delta logic stays in one place; the exact timestamp only decides which version is
+newer. Two changes to the same order on the same day are therefore ordered correctly, which a
+date-only stamp could not do.
+
+## 12. One failing entity does not stop the others
+
+The scheduled run syncs each configured entity on its own. If sales orders fail, business partners
+are still synced and checkpointed, and the run raises at the end so the alarm still fires. Which
+entities run is a Terraform variable (`entities`), so turning one on is a one-line change, not a
+code change.
